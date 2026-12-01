@@ -228,7 +228,7 @@ async function scanView(params) {
       <select id="book">${books.map((b) => `<option value="${b.id}" ${params.get("book") == b.id ? "selected" : ""}>${esc(b.title)}</option>`).join("")}</select>
       <label>Número de página (opcional)</label><input id="pnum" type="number" min="1" placeholder="Se asigna automáticamente">
       <label>Foto de la página</label>
-      <div class="drop" id="drop"><div id="preview"><div style="font-size:2.4rem">📷</div><b>Toca para tomar o elegir una foto</b><p class="muted" style="margin:4px 0 0">PNG o JPG, hasta 10 MB</p></div></div>
+      <div class="drop" id="drop"><div id="preview"><div style="font-size:2.4rem">📷</div><b>Toca para tomar o elegir una foto</b><p class="muted" style="margin:4px 0 0">PNG o JPG; la foto se reduce sola</p></div></div>
       <input type="file" id="file" accept="image/*" capture="environment" class="hidden">
       <button class="btn navy" id="go" style="margin-top:16px" disabled>Convertir a texto</button></div><div id="result"></div>`
     : `<div class="card empty"><div class="big">📚</div><h3>Primero crea un libro</h3><p>Necesitas un libro donde guardar la página.</p><a class="btn" href="#/library">Ir a Mi biblioteca</a></div>`}`;
@@ -241,14 +241,29 @@ async function scanView(params) {
     $("#go").disabled = false;
   };
   $("#go").onclick = async () => {
-    const btn = $("#go"); btn.disabled = true; btn.innerHTML = `<span class="spinner"></span>Leyendo la página…`;
+    const btn = $("#go"); btn.disabled = true;
+    const label = (t) => (btn.innerHTML = `<span class="spinner"></span>${t}`);
     try {
-      const fd = new FormData(); fd.append("file", file); fd.append("book_id", $("#book").value);
-      if ($("#pnum").value) fd.append("page_number", $("#pnum").value);
-      const r = await Api.form("/api/scan", fd);
+      label("Preparando la foto…");
+      const small = await OCR.shrink(file);
+      const bookId = $("#book").value, pnum = $("#pnum").value;
+      let page, info;
+      try {  // 1) lectura en el navegador: rápida y no depende del servidor
+        const names = { "loading tesseract core": "Cargando lector…", "loading language traineddata": "Cargando idioma…", "recognizing text": "Leyendo la página" };
+        const ocr = await OCR.recognize(small, (st, p) => label(`${names[st] || "Procesando"} ${Math.round(p * 100)} %`));
+        if (!ocr.text) throw new Error("No se detectó texto en la imagen. Prueba con mejor luz y enfoque.");
+        page = await Api.post(`/api/library/books/${bookId}/pages`, { text: ocr.text, source: "ocr", ...(pnum ? { page_number: +pnum } : {}) });
+        info = { confidence: ocr.confidence, language: "spa+eng" };
+      } catch (e1) {
+        if (/No se detectó/.test(e1.message) || e1.status) throw e1;
+        label("Enviando al servidor…");  // 2) respaldo: OCR del servidor con la foto ya reducida
+        const fd = new FormData(); fd.append("file", small, "pagina.jpg"); fd.append("book_id", bookId);
+        if (pnum) fd.append("page_number", pnum);
+        const r = await Api.form("/api/scan", fd); page = r.page; info = r.ocr;
+      }
       $("#result").innerHTML = `<div class="card result" style="margin-top:18px"><h2>Texto reconocido</h2>
-        <p><span class="badge">Confianza ${Math.round(r.ocr.confidence)} %</span> <span class="badge">Idioma ${esc(r.ocr.language)}</span></p>
-        <pre>${esc(r.page.text)}</pre><div class="row"><a class="btn" href="#/page/${r.page.id}">Revisar y editar</a><a class="btn ghost" href="#/book/${r.page.book_id}">Ver el libro</a></div></div>`;
+        <p><span class="badge">Confianza ${Math.round(info.confidence)} %</span> <span class="badge">Idioma ${esc(info.language)}</span></p>
+        <pre>${esc(page.text)}</pre><div class="row"><a class="btn" href="#/page/${page.id}">Revisar y editar</a><a class="btn ghost" href="#/book/${page.book_id}">Ver el libro</a></div></div>`;
       toast("Página guardada en tu biblioteca");
     } catch (e) { toast(e.message, true); }
     finally { btn.disabled = false; btn.textContent = "Convertir a texto"; }

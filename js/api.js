@@ -23,7 +23,7 @@ const Api = {
     if (!res.ok) {
       const d = data.detail;
       const msg = Array.isArray(d) ? d.map((x) => x.msg).join(". ") : d || "Algo salió mal";
-      throw new Error(msg);
+      const err = new Error(msg); err.status = res.status; throw err;
     }
     return data;
   },
