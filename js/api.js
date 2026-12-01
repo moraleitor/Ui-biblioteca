@@ -6,13 +6,13 @@ const Api = {
   set token(v) { v ? localStorage.setItem(TOKEN_KEY, v) : localStorage.removeItem(TOKEN_KEY); },
 
   async request(method, path, body, isForm = false) {
-    const headers = {};
+    const headers = { "X-Requested-With": "biblioteca" };
     if (this.token) headers.Authorization = "Bearer " + this.token;
     if (body && !isForm) headers["Content-Type"] = "application/json";
     let res;
     try {
       res = await fetch(window.API_URL + path, {
-        method, headers, body: body ? (isForm ? body : JSON.stringify(body)) : undefined,
+        method, headers, credentials: "include", body: body ? (isForm ? body : JSON.stringify(body)) : undefined,
       });
     } catch (e) {
       throw new Error("No se pudo conectar con el servidor. ¿Está encendido el backend?");

@@ -70,9 +70,12 @@ async function libraryView() {
       : `<div class="card empty" style="grid-column:1/-1"><div class="big">📚</div><h3>Aún no tienes libros</h3><p>Crea tu primer libro y empieza a escanear sus páginas.</p></div>`;
   };
   $("#newBook").onclick = async () => {
-    const title = prompt("Título del libro:"); if (!title || !title.trim()) return;
-    const author = prompt("Autor (opcional):") || "";
-    await safe(async () => { await Api.post("/api/library/books", { title, author }); toast("Libro creado"); await load(); });
+    const v = await Modal.open({ title: "Añadir nuevo libro", message: "Dale un nombre para empezar a digitalizar sus páginas.", icon: "📚",
+      confirmText: "Añadir libro", fields: [
+        { name: "title", label: "Título del libro", required: true, maxlength: 200, placeholder: "Ej. Cien años de soledad" },
+        { name: "author", label: "Autor (opcional)", maxlength: 120, placeholder: "Ej. Gabriel García Márquez" }] });
+    if (!v) return;
+    await safe(async () => { await Api.post("/api/library/books", { title: v.title, author: v.author }); toast("Libro creado"); await load(); });
   };
   const search = async () => {
     const q = $("#q").value.trim(); const box = $("#results");
@@ -98,7 +101,7 @@ async function bookView(id) {
       <div><b>Página ${p.page_number}</b> <span class="badge">${p.source === "ocr" ? "escaneada" : p.source === "restore" ? "restaurada" : "manual"}</span><p>${esc(p.text)}</p></div></a>`).join("")
       : `<div class="card empty"><div class="big">📷</div><h3>Este libro no tiene páginas</h3><p>Toma una foto de una página para convertirla en texto.</p></div>`}</div>`;
   $("#delBook").onclick = async () => {
-    if (!confirm("¿Eliminar este libro y todas sus páginas?")) return;
+    if (!(await Modal.confirm("¿Eliminar este libro?", "Se borrarán también todas sus páginas y subrayados.", "Eliminar", true))) return;
     await safe(async () => { await Api.del(`/api/library/books/${id}`); toast("Libro eliminado"); location.hash = "#/library"; });
   };
 }
@@ -146,7 +149,7 @@ async function pageView(id) {
   const bind = () => {
     $("#toggleEdit").onclick = () => { editing = !editing; draw(); };
     $("#delPage").onclick = async () => {
-      if (!confirm("¿Eliminar esta página?")) return;
+      if (!(await Modal.confirm("¿Eliminar esta página?", "Esta acción no se puede deshacer.", "Eliminar", true))) return;
       await safe(async () => { await Api.del(`/api/library/pages/${id}`); location.hash = `#/book/${book.id}`; });
     };
     if (editing) {
@@ -177,9 +180,12 @@ async function pageView(id) {
       });
     }
     view().querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => safe(async () => { await Api.del(`/api/notes/highlights/${b.dataset.del}`); await refreshHl(); })));
-    view().querySelectorAll("[data-note]").forEach((b) => (b.onclick = () => {
-      const h = highlights.find((x) => x.id == b.dataset.note); const n = prompt("Nota:", h.note); if (n === null) return;
-      safe(async () => { await Api.patch(`/api/notes/highlights/${h.id}`, { note: n }); await refreshHl(); });
+    view().querySelectorAll("[data-note]").forEach((b) => (b.onclick = async () => {
+      const h = highlights.find((x) => x.id == b.dataset.note);
+      const v = await Modal.open({ title: "Nota del subrayado", message: `«${h.snippet.slice(0, 80)}»`, icon: "📝", confirmText: "Guardar nota",
+        fields: [{ name: "note", label: "Tu nota", multiline: true, maxlength: 1000, value: h.note, placeholder: "Escribe una idea o recordatorio…" }] });
+      if (!v) return;
+      safe(async () => { await Api.patch(`/api/notes/highlights/${h.id}`, { note: v.note }); await refreshHl(); });
     }));
     $("#aiSum").onclick = () => safe(async () => {
       const r = await Api.post("/api/ai/summary", { text: page.text, sentences: 3 });
@@ -265,12 +271,12 @@ async function backupView() {
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
     a.download = `respaldo-biblioteca-${b.dataset.dl}.json`; a.click();
   })));
-  view().querySelectorAll("[data-rs]").forEach((b) => (b.onclick = () => {
-    if (!confirm("Se añadirán copias de los libros del respaldo (no se borra nada). ¿Continuar?")) return;
+  view().querySelectorAll("[data-rs]").forEach((b) => (b.onclick = async () => {
+    if (!(await Modal.confirm("¿Restaurar este respaldo?", "Se añadirán copias de los libros del respaldo. No se borra nada.", "Restaurar"))) return;
     safe(async () => { const r = await Api.post(`/api/backup/snapshots/${b.dataset.rs}/restore`); toast(`Restaurado: ${r.books} libros, ${r.pages} páginas, ${r.highlights} subrayados`); });
   }));
-  view().querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => {
-    if (!confirm("¿Borrar este respaldo?")) return;
+  view().querySelectorAll("[data-rm]").forEach((b) => (b.onclick = async () => {
+    if (!(await Modal.confirm("¿Borrar este respaldo?", "Esta acción no se puede deshacer.", "Borrar", true))) return;
     safe(async () => { await Api.del(`/api/backup/snapshots/${b.dataset.rm}`); await backupView(); });
   }));
 }

@@ -7,7 +7,11 @@ const App = {
     const params = new URLSearchParams(qs || "");
     const parts = path.split("/").filter(Boolean);
     const name = parts[0] || "library";
-    const loggedIn = !!Api.token;
+    if (!Api.token && !this.user && !this.probed) {  // ¿hay una sesión viva por cookie?
+      this.probed = true;
+      try { await this.loadUser(); } catch { this.user = null; }
+    }
+    const loggedIn = !!Api.token || !!this.user;
     $("#topbar").classList.toggle("hidden", !loggedIn);
     if (!loggedIn && name !== "login") { location.hash = "#/login"; return; }
     if (loggedIn && name === "login") { location.hash = "#/library"; return; }
@@ -28,6 +32,6 @@ const App = {
     }
   },
 };
-$("#logout").onclick = () => { Api.token = null; App.user = null; location.hash = "#/login"; };
+$("#logout").onclick = async () => { try { await Api.post("/api/auth/logout"); } catch {} Api.token = null; App.user = null; location.hash = "#/login"; };
 window.addEventListener("hashchange", () => App.route());
 App.route();
