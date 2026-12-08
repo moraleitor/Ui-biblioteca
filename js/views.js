@@ -155,7 +155,9 @@ async function pageView(id) {
     if (editing) {
       $("#save").onclick = () => safe(async () => {
         const upd = await Api.put(`/api/library/pages/${id}`, { text: $("#editor").value });
-        page.text = upd.text; toast("Texto guardado"); editing = false; draw();
+        page.text = upd.text; toast("Texto guardado"); editing = false;
+        highlights = await Api.get(`/api/notes/pages/${id}/highlights`);  // el servidor reubica los subrayados
+        draw();
       });
     } else {
       const reader = $("#reader");
@@ -199,7 +201,11 @@ async function pageView(id) {
       if (!("speechSynthesis" in window)) return toast("Tu navegador no soporta lectura en voz alta", true);
       if (speechSynthesis.speaking) { speechSynthesis.cancel(); $("#aiRead").textContent = "🔊 Leer en voz alta"; return; }
       const r = await Api.post("/api/ai/read-aloud", { text: page.text, max_chars: 220 });
-      r.chunks.forEach((c) => { const u = new SpeechSynthesisUtterance(c); u.lang = "es-CO"; speechSynthesis.speak(u); });
+      r.chunks.forEach((c, i) => {
+        const u = new SpeechSynthesisUtterance(c); u.lang = "es-CO";
+        if (i === r.chunks.length - 1) u.onend = () => { const b = $("#aiRead"); if (b) b.textContent = "🔊 Leer en voz alta"; };
+        speechSynthesis.speak(u);
+      });
       $("#aiRead").textContent = "⏹ Detener lectura";
     });
   };

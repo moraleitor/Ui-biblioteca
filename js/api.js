@@ -17,7 +17,9 @@ const Api = {
     } catch (e) {
       throw new Error("No se pudo conectar con el servidor. ¿Está encendido el backend?");
     }
-    if (res.status === 401 && this.token) { this.token = null; location.hash = "#/login"; }
+    if (res.status === 401 && path !== "/api/auth/login") {  // sesión vencida o inválida (token o cookie)
+      this.token = null; if (window.App) App.user = null; location.hash = "#/login";
+    }
     if (res.status === 204) return null;
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
